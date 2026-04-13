@@ -1,0 +1,82 @@
+version: '3.8'
+
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672" # UI
+    env_file:
+      - src/core/.env
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    restart: unless-stopped
+    networks:
+      - luna-net
+
+  payment_postgres:
+    image: postgres:16.1
+    shm_size: 2gb
+    container_name: payment_postgres
+    dns:
+      - 127.0.0.11
+      - 8.8.8.8
+    env_file:
+      - src/core/.env
+    command: >
+      postgres
+      -c max_connections=300
+      -c shared_buffers=512MB
+    expose:
+      - "5437"
+    volumes:
+      - pgdbdata_payment:/var/lib/postgresql/data/
+    ports:
+      - "5437:5432"
+    networks:
+      - luna-net
+    restart: unless-stopped
+
+  payment_service:
+    container_name: payment_service
+    build:
+      context: .
+    dns:
+      - 127.0.0.11
+      - 8.8.8.8
+    depends_on:
+      - payment_postgres
+      - rabbitmq
+    restart: unless-stopped
+    env_file:
+      - src/core/.env
+    command: >
+      sh -c "cd src && alembic upgrade head && gunicorn main:app --workers 2 --worker-class uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000"
+    ports:
+      - "8010:8000"
+    networks:
+      - luna-net
+
+  payment_consumer:
+    container_name: payment_consumer
+    build:
+      context: .
+    dns:
+      - 127.0.0.11
+      - 8.8.8.8
+    env_file:
+      - src/core/.env
+    command: >
+      sh -c "cd src && faststream run consumer_app:app"
+    networks:
+      - luna-net
+    restart: unless-stopped
+
+networks:
+  luna-net:
+    external: true
+
+volumes:
+  rabbitmq_data:
+  pgdbdata_payment:

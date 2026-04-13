@@ -1,0 +1,3 @@
+# Block .env files from being committed
+.env* filter=git-crypt diff=git-crypt
+*.env filter=git-crypt diff=git-crypt
